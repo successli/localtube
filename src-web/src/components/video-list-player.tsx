@@ -17,9 +17,10 @@ import {
 } from "@/lib/utils";
 import { VideoListInfo, VideoItem, BookmarkData } from "@/types";
 
-import { Loader, Shuffle, Repeat1, Repeat, BookmarkIcon, Eye, EyeOff } from "lucide-react";
+import { Loader, Shuffle, Repeat1, Repeat, BookmarkIcon, Eye, EyeOff, ChevronDown, ChevronUp } from "lucide-react";
 
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { useIsMobile } from "@/hooks/use-mobile";
 import Nav from "./nav";
 import YTPlayer, { YTPlayerHandle } from "./yt-player";
 import { VideoDescription } from "./video-description";
@@ -60,6 +61,8 @@ export default function VideoListPlayer({
   const [shouldAutoPlay, setShouldAutoPlay] = useState(autoPlay);
   const [refreshKey, setRefreshKey] = useState(0);
   const [startSeconds, setStartSeconds] = useState<number | undefined>(undefined);
+  const [descExpanded, setDescExpanded] = useState(false);
+  const isMobile = useIsMobile();
   const userInitiatedRef = useRef(false);
   const playerRef = useRef<YTPlayerHandle>(null);
   const navigate = useNavigate();
@@ -403,17 +406,104 @@ export default function VideoListPlayer({
 
   const showEmptyState = !isLoading && !error && processedVideos.length === 0;
 
+  const videoListItems = (
+    <div className="grid gap-0.5 w-full min-w-0">
+      {processedVideos.map((video) => (
+        <div
+          key={video.id}
+          id={`video-item-${video.id}`}
+          className={cn(
+            "flex items-start gap-2 w-full min-w-0 overflow-hidden hover:bg-accent p-2 rounded group/video cursor-default",
+            currentVideoId === video.id && "bg-accent",
+            video.isSkipped && "opacity-50"
+          )}
+          onClick={() => {
+            if (currentVideoId !== video.id) {
+              userInitiatedRef.current = true;
+              switchVideo(video.id);
+            }
+            setShouldAutoPlay(true);
+          }}
+        >
+          <div className="w-24 h-14 flex-none bg-muted rounded overflow-hidden relative">
+            <img
+              src={video.thumbnail}
+              alt={video.title}
+              loading="lazy"
+              className="w-full h-full object-cover"
+            />
+            {video.duration && (
+              <span className="absolute bottom-0.5 right-0.5 bg-black/85 text-white text-[9px] font-medium px-1 rounded-sm select-none">
+                {video.duration}
+              </span>
+            )}
+          </div>
+          <div className="flex-1 min-w-0 user-select-none flex flex-col justify-between h-14 overflow-hidden" style={{ WebkitUserSelect: "none" }}>
+            <span className="line-clamp-2 text-sm leading-tight mb-0.5 break-words" title={video.title}>{video.title}</span>
+            <div className="flex items-center justify-between opacity-50 text-xs font-normal min-w-0 w-full overflow-hidden">
+              <div className="flex items-center gap-1 min-w-0 mr-2 flex-1 overflow-hidden">
+                {video.publishedAt ? (
+                  <span className="shrink-0">{formatRelativeTime(video.publishedAt)}</span>
+                ) : null}
+                {(!playlistId && !channelId) && video.sourceTitle ? (
+                  <>
+                    {video.publishedAt ? <span className="shrink-0">·</span> : null}
+                    <span className="inline-block truncate min-w-0 flex-1">{video.sourceTitle}</span>
+                  </>
+                ) : null}
+              </div>
+              <div className="flex items-center gap-0.5 shrink-0">
+                {video.isSkipped ? (
+                  <button
+                    onClick={(e) => handleUnskipVideo(video.id, e)}
+                    className="p-0.5 rounded hover:bg-accent-foreground/20 opacity-80"
+                  >
+                    <Eye size={14} strokeWidth={1.5} />
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      onClick={(e) => handleSkipVideo(video.id, e)}
+                      className={cn(
+                        "p-0.5 rounded hover:bg-accent-foreground/20 transition-opacity",
+                        isMobile ? "opacity-70" : "opacity-0 group-hover/video:opacity-80"
+                      )}
+                    >
+                      <EyeOff size={14} strokeWidth={1.5} />
+                    </button>
+                    <button
+                      onClick={(e) => toggleBookmark(video.id, e)}
+                      className={cn(
+                        "p-0.5 rounded hover:bg-accent-foreground/20 transition-opacity",
+                        bookmarkedVideos.has(video.id) ? "" : (isMobile ? "opacity-70" : "opacity-0 group-hover/video:opacity-100")
+                      )}
+                    >
+                      <BookmarkIcon size={14} fill={bookmarkedVideos.has(video.id) ? "currentColor" : "none"} strokeWidth={1.5} />
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+
   return (
     <SidebarProvider defaultOpen={true} storageKey="right-sidebar" className="min-h-full h-full relative">
-      <div className="flex flex-col flex-1 h-screen bg-background min-w-0 overflow-hidden">
+      <div className="flex flex-col flex-1 h-[100dvh] bg-background min-w-0 overflow-hidden">
         <Nav>
-          <div />
+          <div className="truncate text-sm font-medium min-w-0">
+            {isMobile ? (videolist?.title || (showBookmarkedOnly ? "Bookmarks" : "LocalTube")) : null}
+          </div>
 
           <div className="flex flex-row gap-2 items-center">
-            {/* The right sidebar trigger */}
-            <SidebarTrigger className="shrink-0 ml-1">
-              <PanelRight size={18} strokeWidth={2} />
-            </SidebarTrigger>
+            {!isMobile && (
+              <SidebarTrigger className="shrink-0 ml-1">
+                <PanelRight size={18} strokeWidth={2} />
+              </SidebarTrigger>
+            )}
           </div>
         </Nav>
 
@@ -433,8 +523,8 @@ export default function VideoListPlayer({
               </div>
             </div>
           ) : (
-            <div className="p-4 w-full bg-background flex flex-col">
-              <div className="aspect-video relative">
+            <div className={cn("w-full bg-background flex flex-col", isMobile ? "p-0" : "p-4")}>
+              <div className={cn("aspect-video relative bg-black", isMobile && "sticky top-0 z-10")}>
                 <YTPlayer
                   ref={playerRef}
                   videoId={currentVideoId || ""}
@@ -454,30 +544,79 @@ export default function VideoListPlayer({
                 />
               </div>
               {currentVideoId && (
-                <div className="mt-4 pb-4">
-                  <h1
-                    className="underline text-xl font-bold line-clamp-2 cursor-pointer hover:text-primary transition-colors block"
-                    onClick={() => window.electron.openUrl(`https://www.youtube.com/watch?v=${currentVideoId}`)}
-                  >
-                    {processedVideos.find(v => v.id === currentVideoId)?.title}
-                  </h1>
-                  <div className="mt-2">
-                    <div className="text-sm text-muted-foreground whitespace-pre-wrap pr-2 select-text">
-                      {isLoadingDescription ? (
-                        <div className="flex items-center gap-2">
-                          <Loader size={12} className="animate-spin" />
-                          <span>Loading...</span>
-                        </div>
-                      ) : description ? (
-                        <VideoDescription
-                          text={description}
-                          onSeek={(seconds) => playerRef.current?.seekTo(seconds)}
-                        />
-                      ) : (
-                        "No description available"
+                <div className={cn(isMobile ? "px-3 pt-3 pb-2 border-b border-sidebar-border" : "mt-4 pb-4")}>
+                  <div className="flex items-start justify-between gap-2">
+                    <h1
+                      className={cn(
+                        "underline font-bold line-clamp-2 cursor-pointer hover:text-primary transition-colors block",
+                        isMobile ? "text-base" : "text-xl"
                       )}
+                      onClick={() => window.electron.openUrl(`https://www.youtube.com/watch?v=${currentVideoId}`)}
+                    >
+                      {processedVideos.find(v => v.id === currentVideoId)?.title}
+                    </h1>
+                    {isMobile && (
+                      <button
+                        onClick={() => setDescExpanded((v) => !v)}
+                        className="p-1 rounded hover:bg-accent shrink-0 text-muted-foreground"
+                        aria-label="Toggle description"
+                      >
+                        {descExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                      </button>
+                    )}
+                  </div>
+                  {(!isMobile || descExpanded) && (
+                    <div className="mt-2">
+                      <div className="text-sm text-muted-foreground whitespace-pre-wrap pr-2 select-text">
+                        {isLoadingDescription ? (
+                          <div className="flex items-center gap-2">
+                            <Loader size={12} className="animate-spin" />
+                            <span>Loading...</span>
+                          </div>
+                        ) : description ? (
+                          <VideoDescription
+                            text={description}
+                            onSeek={(seconds) => playerRef.current?.seekTo(seconds)}
+                          />
+                        ) : (
+                          "No description available"
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+              {isMobile && (
+                <div className="px-2 py-2">
+                  <div className="flex items-center justify-between px-2 pb-2">
+                    <h2 className="font-semibold text-sm">
+                      Videos
+                      <span className="text-xs text-muted-foreground ml-2 font-normal">
+                        {currentVideoId
+                          ? `${processedVideos.findIndex((v) => v.id === currentVideoId) + 1} / ${processedVideos.length}`
+                          : `0 / ${processedVideos.length}`}
+                      </span>
+                    </h2>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={toggleShuffle}
+                        className={cn("p-1 rounded hover:bg-accent", isShuffled && "text-primary")}
+                      >
+                        <Shuffle strokeWidth={1.5} size={16} />
+                      </button>
+                      <button
+                        onClick={toggleLoopMode}
+                        className={cn("p-1 rounded hover:bg-accent", loopMode !== "none" && "text-primary")}
+                      >
+                        {loopMode === "one" ? (
+                          <Repeat1 strokeWidth={1.5} size={16} />
+                        ) : (
+                          <Repeat strokeWidth={1.5} size={16} />
+                        )}
+                      </button>
                     </div>
                   </div>
+                  {videoListItems}
                 </div>
               )}
             </div>
@@ -485,6 +624,7 @@ export default function VideoListPlayer({
         </div>
       </div>
 
+      {!isMobile && (
       <Sidebar side="right" className="border-l border-sidebar-border text-foreground">
           <SidebarContent className="bg-background gap-0 overflow-hidden">
             <div data-tauri-drag-region className="h-11 flex items-center justify-between sticky top-0 bg-background z-10 w-full border-b border-sidebar-border! shrink-0">
@@ -536,92 +676,13 @@ export default function VideoListPlayer({
                   ))}
                 </div>
               ) : (
-                <div className="grid gap-0.5 w-full min-w-0">
-                {processedVideos.map((video) => (
-                  <div
-                    key={video.id}
-                    id={`video-item-${video.id}`}
-                    className={cn(
-                      "flex items-start gap-2 w-full min-w-0 overflow-hidden hover:bg-accent p-2 rounded group/video cursor-default",
-                      currentVideoId === video.id && "bg-accent",
-                      video.isSkipped && "opacity-50"
-                    )}
-                    onClick={() => {
-                      if (currentVideoId !== video.id) {
-                        userInitiatedRef.current = true;
-                        switchVideo(video.id);
-                      }
-                      setShouldAutoPlay(true);
-                    }}
-                  >
-                    <div className="w-24 h-14 flex-none bg-muted rounded overflow-hidden relative">
-                      <img
-                        src={video.thumbnail}
-                        alt={video.title}
-                        loading="lazy"
-                        className="w-full h-full object-cover"
-                      />
-                      {video.duration && (
-                        <span className="absolute bottom-0.5 right-0.5 bg-black/85 text-white text-[9px] font-medium px-1 rounded-sm select-none">
-                          {video.duration}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0 user-select-none flex flex-col justify-between h-14 overflow-hidden" style={{ WebkitUserSelect: "none" }}>
-                      <span className="line-clamp-2 text-sm leading-tight mb-0.5 break-words" title={video.title}>{video.title}</span>
-                      <div className="flex items-center justify-between opacity-50 text-xs font-normal min-w-0 w-full overflow-hidden">
-                        <div className="flex items-center gap-1 min-w-0 mr-2 flex-1 overflow-hidden">
-                          {video.publishedAt ? (
-                            <span className="shrink-0">{formatRelativeTime(video.publishedAt)}</span>
-                          ) : null}
-                          {(!playlistId && !channelId) && video.sourceTitle ? (
-                            <>
-                              {video.publishedAt ? <span className="shrink-0">·</span> : null}
-                              <span className="inline-block truncate min-w-0 flex-1">{video.sourceTitle}</span>
-                            </>
-                          ) : null}
-                        </div>
-                          <div className="flex items-center gap-0.5 shrink-0">
-                            {video.isSkipped ? (
-                              <button
-                                onClick={(e) => handleUnskipVideo(video.id, e)}
-                                className="p-0.5 rounded hover:bg-accent-foreground/20 opacity-80"
-                              >
-                                <Eye size={14} strokeWidth={1.5} />
-                              </button>
-                            ) : (
-                              <>
-                                <button
-                                  onClick={(e) => handleSkipVideo(video.id, e)}
-                                  className={cn(
-                                    "p-0.5 rounded hover:bg-accent-foreground/20 transition-opacity",
-                                    "opacity-0 group-hover/video:opacity-80"
-                                  )}
-                                >
-                                  <EyeOff size={14} strokeWidth={1.5} />
-                                </button>
-                                <button
-                                  onClick={(e) => toggleBookmark(video.id, e)}
-                                  className={cn(
-                                    "p-0.5 rounded hover:bg-accent-foreground/20 transition-opacity",
-                                    bookmarkedVideos.has(video.id) ? "" : "opacity-0 group-hover/video:opacity-100"
-                                  )}
-                                >
-                                  <BookmarkIcon size={14} fill={bookmarkedVideos.has(video.id) ? "currentColor" : "none"} strokeWidth={1.5} />
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                videoListItems
               )}
             </div>
           </SidebarContent>
           <SidebarRail />
         </Sidebar>
+      )}
     </SidebarProvider>
   );
 }

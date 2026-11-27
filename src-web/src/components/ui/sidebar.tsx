@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
@@ -69,7 +70,14 @@ const SidebarProvider = React.forwardRef<
   ) => {
     // This is the internal state of the sidebar.
     // We use openProp and setOpenProp for control from outside the component.
-    const [_open, _setOpen] = React.useState(defaultOpen);
+    const [_open, _setOpen] = React.useState(() => {
+      if (typeof window !== "undefined" && window.innerWidth < 768) {
+        // On mobile, open the main left library sidebar by default so users can
+        // immediately pick a channel/folder instead of being dropped into Latest.
+        return storageKey === "sidebar";
+      }
+      return defaultOpen;
+    });
     const [width, setWidth] = React.useState(() => {
       if (typeof window !== "undefined" && window.electron?.store?.getSync) {
         const savedWidth = window.electron.store.getSync<number>(`${storageKey}_width`);
@@ -185,7 +193,8 @@ const Sidebar = React.forwardRef<
     },
     ref
   ) => {
-    const { state, isResizing } = useSidebar();
+    const { state, isResizing, open, setOpen } = useSidebar();
+    const isMobile = useIsMobile();
 
     if (collapsible === "none") {
       return (
@@ -211,9 +220,16 @@ const Sidebar = React.forwardRef<
         data-variant={variant}
         data-side={side}
       >
+        {isMobile && open && (
+          <div
+            className="fixed inset-0 z-30 bg-black/45 backdrop-blur-[1px]"
+            onClick={() => setOpen(false)}
+          />
+        )}
         <div
           className={cn(
-            "relative h-svh w-(--sidebar-width) bg-transparent transition-[width] duration-150 ease-in-out",
+            "relative h-svh bg-transparent transition-[width] duration-150 ease-in-out",
+            isMobile ? "w-0" : "w-(--sidebar-width)",
             "group-data-[collapsible=offcanvas]:w-0",
             "group-data-[side=right]:rotate-180",
             variant === "floating" || variant === "inset"
@@ -224,7 +240,8 @@ const Sidebar = React.forwardRef<
         />
         <div
           className={cn(
-            "fixed inset-y-0 z-20 h-svh w-(--sidebar-width) transition-[left,right,width] duration-150 ease-in-out flex",
+            "fixed inset-y-0 h-svh w-(--sidebar-width) transition-[left,right,width] duration-150 ease-in-out flex",
+            isMobile ? "z-40 shadow-2xl max-w-[82vw]" : "z-20",
             side === "left"
               ? "left-0 group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]"
               : "right-0 group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)]",

@@ -3,6 +3,9 @@ import { RouterProvider, createHashHistory, createRouter } from "@tanstack/react
 import "./global.css";
 import { routeTree } from "./routeTree.gen";
 import { disableInspectShortcut } from "./lib/utils";
+import { installWebElectronPolyfill, isWebMode } from "./lib/web-electron-polyfill";
+
+installWebElectronPolyfill();
 
 const hashHistory = createHashHistory();
 const router = createRouter({ routeTree, history: hashHistory });
@@ -14,7 +17,7 @@ declare module "@tanstack/react-router" {
   }
 }
 
-if (import.meta.env.PROD) {
+if (import.meta.env.PROD && !isWebMode()) {
   disableInspectShortcut();
 }
 

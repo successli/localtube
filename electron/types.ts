@@ -76,3 +76,10 @@ export type SidebarItem =
   | { type: "playlist"; id: string }
   | { type: "channel"; id: string }
   | { type: "folder"; id: string; children: SidebarChildEntry[] };
+
+export interface WebServerStatus {
+  running: boolean;
+  port: number;
+  host: string;
+  urls: string[];
+}

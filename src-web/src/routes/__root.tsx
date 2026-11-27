@@ -5,13 +5,14 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/toaster";
 import { useEffect } from "react";
 import { LeftSidebarProvider } from "@/components/left-sidebar-context";
+import { isWebMode } from "@/lib/web-electron-polyfill";
 
 export const Route = createRootRoute({
   component: Layout
 });
 
 function disableMenu() {
-  if (import.meta.env.PROD) {
+  if (import.meta.env.PROD && !isWebMode()) {
     document.addEventListener(
       "contextmenu",
       (e) => {

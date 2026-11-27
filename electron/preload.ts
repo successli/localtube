@@ -8,6 +8,7 @@ import type {
   SidebarData,
   SourceKind,
   StoredSource,
+  WebServerStatus,
 } from "./types";
 
 const api = {
@@ -72,6 +73,12 @@ const api = {
 
   updater: {
     install: () => ipcRenderer.invoke("updater:install") as Promise<void>,
+  },
+
+  webServer: {
+    status: () => ipcRenderer.invoke("webServer:status") as Promise<WebServerStatus>,
+    setEnabled: (enabled: boolean) =>
+      ipcRenderer.invoke("webServer:setEnabled", enabled) as Promise<WebServerStatus>,
   },
 
   onWindowFocus: (cb: () => void) => {

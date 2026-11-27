@@ -9,9 +9,10 @@ import {
 } from "@/lib/utils";
 import { WatchHistoryEntry } from "@/types";
 
-import { Loader, Trash2 } from "lucide-react";
+import { Loader, Trash2, ChevronDown, ChevronUp } from "lucide-react";
 
 import { useState, useRef, useEffect } from "react";
+import { useIsMobile } from "@/hooks/use-mobile";
 import Nav from "./nav";
 import YTPlayer, { YTPlayerHandle } from "./yt-player";
 import { VideoDescription } from "./video-description";
@@ -27,6 +28,8 @@ export default function HistoryPlayer() {
   const [startSeconds, setStartSeconds] = useState<number | undefined>(undefined);
   const [description, setDescription] = useState<string>("");
   const [isLoadingDescription, setIsLoadingDescription] = useState(false);
+  const [descExpanded, setDescExpanded] = useState(false);
+  const isMobile = useIsMobile();
 
   const playerRef = useRef<YTPlayerHandle>(null);
   const playNextVideoRef = useRef<() => void>(() => {});
@@ -130,15 +133,56 @@ export default function HistoryPlayer() {
 
   const currentVideo = history.find(e => e.videoId === currentVideoId);
 
+  const historyListItems = (
+    <div className="grid gap-0.5">
+      {history.map((entry) => (
+        <div
+          key={entry.videoId}
+          id={`video-item-${entry.videoId}`}
+          className={cn(
+            "flex items-start gap-2 w-full hover:bg-accent p-2 rounded group/video cursor-default",
+            currentVideoId === entry.videoId && "bg-accent"
+          )}
+          onClick={() => {
+            switchVideo(entry.videoId);
+            setShouldAutoPlay(true);
+          }}
+        >
+          <div className="w-24 h-14 flex-none bg-muted rounded overflow-hidden relative">
+            <img
+              src={entry.thumbnail}
+              alt={entry.title}
+              loading="lazy"
+              className="w-full h-full object-cover"
+            />
+            {entry.duration && (
+              <span className="absolute bottom-0.5 right-0.5 bg-black/85 text-white text-[9px] font-medium px-1 rounded-sm select-none">
+                {entry.duration}
+              </span>
+            )}
+          </div>
+          <div className="flex-1 min-w-0 user-select-none flex flex-col justify-between h-14" style={{ WebkitUserSelect: "none" }}>
+            <span className="line-clamp-2 text-sm leading-tight mb-0.5" title={entry.title}>{entry.title}</span>
+            <div className="flex items-center opacity-50 text-xs font-normal min-w-0">
+              <span className="truncate">{entry.watchedAt ? formatRelativeTime(entry.watchedAt) : ""}</span>
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+
   return (
     <SidebarProvider defaultOpen={true} storageKey="right-sidebar" className="min-h-full h-full relative">
-      <div className="flex flex-col flex-1 h-screen bg-background min-w-0 overflow-hidden">
+      <div className="flex flex-col flex-1 h-[100dvh] bg-background min-w-0 overflow-hidden">
         <Nav>
-          <div />
+          <div className="truncate text-sm font-medium min-w-0">{isMobile ? "History" : null}</div>
           <div className="flex flex-row gap-2 items-center">
-            <SidebarTrigger className="shrink-0 ml-1">
-              <PanelRight size={18} strokeWidth={2} />
-            </SidebarTrigger>
+            {!isMobile && (
+              <SidebarTrigger className="shrink-0 ml-1">
+                <PanelRight size={18} strokeWidth={2} />
+              </SidebarTrigger>
+            )}
           </div>
         </Nav>
 
@@ -154,8 +198,8 @@ export default function HistoryPlayer() {
               </div>
             </div>
           ) : (
-            <div className="p-4 w-full bg-background flex flex-col">
-              <div className="aspect-video relative">
+            <div className={cn("w-full bg-background flex flex-col", isMobile ? "p-0" : "p-4")}>
+              <div className={cn("aspect-video relative bg-black", isMobile && "sticky top-0 z-10")}>
                 <YTPlayer
                   ref={playerRef}
                   videoId={currentVideoId}
@@ -169,30 +213,71 @@ export default function HistoryPlayer() {
                 />
               </div>
               {currentVideo && (
-                <div className="mt-4 pb-4">
-                  <h1
-                    className="underline text-xl font-bold line-clamp-2 cursor-pointer hover:text-primary transition-colors block"
-                    onClick={() => window.electron.openUrl(`https://www.youtube.com/watch?v=${currentVideoId}`)}
-                  >
-                    {currentVideo.title}
-                  </h1>
-                  <div className="mt-2">
-                    <div className="text-sm text-muted-foreground whitespace-pre-wrap pr-2 select-text">
-                      {isLoadingDescription ? (
-                        <div className="flex items-center gap-2">
-                          <Loader size={12} className="animate-spin" />
-                          <span>Loading...</span>
-                        </div>
-                      ) : description ? (
-                        <VideoDescription
-                          text={description}
-                          onSeek={(seconds) => playerRef.current?.seekTo(seconds)}
-                        />
-                      ) : (
-                        "No description available"
+                <div className={cn(isMobile ? "px-3 pt-3 pb-2 border-b border-sidebar-border" : "mt-4 pb-4")}>
+                  <div className="flex items-start justify-between gap-2">
+                    <h1
+                      className={cn(
+                        "underline font-bold line-clamp-2 cursor-pointer hover:text-primary transition-colors block",
+                        isMobile ? "text-base" : "text-xl"
                       )}
-                    </div>
+                      onClick={() => window.electron.openUrl(`https://www.youtube.com/watch?v=${currentVideoId}`)}
+                    >
+                      {currentVideo.title}
+                    </h1>
+                    {isMobile && (
+                      <button
+                        onClick={() => setDescExpanded((v) => !v)}
+                        className="p-1 rounded hover:bg-accent shrink-0 text-muted-foreground"
+                        aria-label="Toggle description"
+                      >
+                        {descExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                      </button>
+                    )}
                   </div>
+                  {(!isMobile || descExpanded) && (
+                    <div className="mt-2">
+                      <div className="text-sm text-muted-foreground whitespace-pre-wrap pr-2 select-text">
+                        {isLoadingDescription ? (
+                          <div className="flex items-center gap-2">
+                            <Loader size={12} className="animate-spin" />
+                            <span>Loading...</span>
+                          </div>
+                        ) : description ? (
+                          <VideoDescription
+                            text={description}
+                            onSeek={(seconds) => playerRef.current?.seekTo(seconds)}
+                          />
+                        ) : (
+                          "No description available"
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+              {isMobile && (
+                <div className="px-2 py-2">
+                  <div className="flex items-center justify-between px-2 pb-2">
+                    <h2 className="font-semibold text-sm">
+                      History
+                      {history.length > 0 && (
+                        <span className="text-xs text-muted-foreground ml-2 font-normal">
+                          {currentVideoId
+                            ? `${history.findIndex(e => e.videoId === currentVideoId) + 1} / ${history.length}`
+                            : `0 / ${history.length}`}
+                        </span>
+                      )}
+                    </h2>
+                    {history.length > 0 && (
+                      <button
+                        onClick={handleClearHistory}
+                        className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground"
+                      >
+                        <Trash2 strokeWidth={1.5} size={16} />
+                      </button>
+                    )}
+                  </div>
+                  {historyListItems}
                 </div>
               )}
             </div>
@@ -200,6 +285,7 @@ export default function HistoryPlayer() {
         </div>
       </div>
 
+      {!isMobile && (
       <Sidebar side="right" className="border-l border-sidebar-border text-foreground">
         <SidebarContent className="bg-background gap-0 overflow-hidden">
           <div data-tauri-drag-region className="h-11 flex items-center justify-between sticky top-0 bg-background z-10 w-full border-b border-sidebar-border! shrink-0">
@@ -241,47 +327,13 @@ export default function HistoryPlayer() {
                 ))}
               </div>
             ) : (
-              <div className="grid gap-0.5">
-                {history.map((entry) => (
-                  <div
-                    key={entry.videoId}
-                    id={`video-item-${entry.videoId}`}
-                    className={cn(
-                      "flex items-start gap-2 w-full hover:bg-accent p-2 rounded group/video cursor-default",
-                      currentVideoId === entry.videoId && "bg-accent"
-                    )}
-                    onClick={() => {
-                      switchVideo(entry.videoId);
-                      setShouldAutoPlay(true);
-                    }}
-                  >
-                    <div className="w-24 h-14 flex-none bg-muted rounded overflow-hidden relative">
-                      <img
-                        src={entry.thumbnail}
-                        alt={entry.title}
-                        loading="lazy"
-                        className="w-full h-full object-cover"
-                      />
-                      {entry.duration && (
-                        <span className="absolute bottom-0.5 right-0.5 bg-black/85 text-white text-[9px] font-medium px-1 rounded-sm select-none">
-                          {entry.duration}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0 user-select-none flex flex-col justify-between h-14" style={{ WebkitUserSelect: "none" }}>
-                      <span className="line-clamp-2 text-sm leading-tight mb-0.5" title={entry.title}>{entry.title}</span>
-                      <div className="flex items-center opacity-50 text-xs font-normal min-w-0">
-                        <span className="truncate">{entry.watchedAt ? formatRelativeTime(entry.watchedAt) : ""}</span>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              historyListItems
             )}
           </div>
         </SidebarContent>
         <SidebarRail />
       </Sidebar>
+      )}
     </SidebarProvider>
   );
 }

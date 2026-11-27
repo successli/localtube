@@ -10,8 +10,12 @@ import {
   SidebarMenuItem,
   SidebarHeader,
   SidebarRail,
-  SidebarSeparator
+  SidebarSeparator,
+  useSidebar
 } from "@/components/ui/sidebar";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { isWebMode } from "@/lib/web-electron-polyfill";
+import type { WebServerStatus } from "@/electron";
 import {
   Dialog,
   DialogContent,
@@ -22,7 +26,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useNavigate, useMatch, useLocation } from "@tanstack/react-router";
-import { Plus, Loader, RefreshCw, List, CircleUserRound, Settings, Check, Monitor, Sun, Moon, SunMoon, Pin, PinOff, BookmarkIcon, ChevronRight, Folder, FolderOpen, Search, History, Clock, Download, Upload, Cookie } from "lucide-react";
+import { Plus, Loader, RefreshCw, List, CircleUserRound, Settings, Check, Monitor, Sun, Moon, SunMoon, Pin, PinOff, BookmarkIcon, ChevronRight, Folder, FolderOpen, FolderPlus, Search, History, Clock, Download, Upload, Cookie, Globe, MoreHorizontal, X } from "lucide-react";
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -420,12 +424,14 @@ function PlaylistItem({ playlist, containerId, isFirstInContainer, dropIndicator
     }
   };
 
+  const isMobile = useIsMobile();
+
   return (
     <SidebarMenuItem
       ref={setNodeRef}
-      className="list-none w-full touch-none"
-      {...attributes}
-      {...listeners}
+      className={cn("list-none w-full", !isMobile && "touch-none")}
+      {...(!isMobile ? attributes : {})}
+      {...(!isMobile ? listeners : {})}
     >
       {dropIndicator && (
         <SidebarDropLine
@@ -436,7 +442,7 @@ function PlaylistItem({ playlist, containerId, isFirstInContainer, dropIndicator
       <SidebarMenuButton key={playlist.id} asChild>
         <div
           className={cn(
-            "group/playlist w-full text-left cursor-default hover:bg-sidebar-accent text-sidebar-foreground shrink-0 mb-0.5",
+            "group/playlist w-full text-left cursor-default hover:bg-sidebar-accent text-sidebar-foreground shrink-0 mb-0.5 relative",
             isActive ? "bg-sidebar-accent" : "",
             isSidebarDragActive && (
               isActive
@@ -447,7 +453,7 @@ function PlaylistItem({ playlist, containerId, isFirstInContainer, dropIndicator
           onMouseDown={handleMouseDown}
         >
           <div className="line-clamp-1 select-none flex items-center justify-between w-full flex-1">
-            <div className="flex items-center flex-1 gap-2">
+            <div className="flex items-center flex-1 gap-2 min-w-0">
               {playlist.thumbnail && !imgError ? (
                 <img
                   src={playlist.thumbnail}
@@ -467,6 +473,19 @@ function PlaylistItem({ playlist, containerId, isFirstInContainer, dropIndicator
               onContextMenu={(e) => onContextMenu(e, playlist.id)}
               className="absolute inset-0 w-full h-full bg-transparent pointer-events-auto focus:outline-none"
             />
+            {isMobile && (
+              <button
+                type="button"
+                aria-label="More options"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onContextMenu(e, playlist.id);
+                }}
+                className="relative z-10 p-1 rounded hover:bg-sidebar-accent-foreground/10 text-muted-foreground shrink-0"
+              >
+                <MoreHorizontal size={15} />
+              </button>
+            )}
           </div>
         </div>
       </SidebarMenuButton>
@@ -511,12 +530,14 @@ function ChannelItem({ channel, containerId, isFirstInContainer, dropIndicator, 
     }
   };
 
+  const isMobile = useIsMobile();
+
   return (
     <SidebarMenuItem
       ref={setNodeRef}
-      className="list-none w-full touch-none"
-      {...attributes}
-      {...listeners}
+      className={cn("list-none w-full", !isMobile && "touch-none")}
+      {...(!isMobile ? attributes : {})}
+      {...(!isMobile ? listeners : {})}
     >
       {dropIndicator && (
         <SidebarDropLine
@@ -527,7 +548,7 @@ function ChannelItem({ channel, containerId, isFirstInContainer, dropIndicator, 
       <SidebarMenuButton key={channel.id} asChild>
         <div
           className={cn(
-            "group/channel w-full text-left cursor-default hover:bg-sidebar-accent text-sidebar-foreground shrink-0 mb-0.5",
+            "group/channel w-full text-left cursor-default hover:bg-sidebar-accent text-sidebar-foreground shrink-0 mb-0.5 relative",
             isActive ? "bg-sidebar-accent" : "",
             isSidebarDragActive && (
               isActive
@@ -538,7 +559,7 @@ function ChannelItem({ channel, containerId, isFirstInContainer, dropIndicator, 
           onMouseDown={handleMouseDown}
         >
           <div className="line-clamp-1 select-none flex items-center justify-between w-full flex-1">
-            <div className="flex items-center flex-1 gap-2">
+            <div className="flex items-center flex-1 gap-2 min-w-0">
               {channel.thumbnail && !imgError ? (
                 <img
                   src={channel.thumbnail}
@@ -558,6 +579,19 @@ function ChannelItem({ channel, containerId, isFirstInContainer, dropIndicator, 
               onContextMenu={(e) => onContextMenu(e, channel.id)}
               className="absolute inset-0 w-full h-full bg-transparent pointer-events-auto focus:outline-none"
             />
+            {isMobile && (
+              <button
+                type="button"
+                aria-label="More options"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onContextMenu(e, channel.id);
+                }}
+                className="relative z-10 p-1 rounded hover:bg-sidebar-accent-foreground/10 text-muted-foreground shrink-0"
+              >
+                <MoreHorizontal size={15} />
+              </button>
+            )}
           </div>
         </div>
       </SidebarMenuButton>
@@ -671,11 +705,14 @@ function FolderItem({
     onToggleCollapse(folder.id, !folder.isCollapsed);
   };
 
+  const isMobile = useIsMobile();
+
   return (
     <div
       ref={setFolderDropRef}
       className={cn(
-        "relative w-full touch-none rounded-lg",
+        "relative w-full rounded-lg",
+        !isMobile && "touch-none",
         canAcceptDrop && isOverFolder && "bg-primary/10 ring-2 ring-inset ring-primary",
       )}
     >
@@ -690,8 +727,8 @@ function FolderItem({
         <SidebarMenuItem
           ref={setFolderHeaderRef}
           className="list-none w-full rounded-md"
-          {...attributes}
-          {...listeners}
+          {...(!isMobile ? attributes : {})}
+          {...(!isMobile ? listeners : {})}
         >
           <SidebarMenuButton
             className={cn(
@@ -730,6 +767,19 @@ function FolderItem({
               />
             ) : (
               <span className="line-clamp-1 font-normal flex-1">{folder.name}</span>
+            )}
+            {isMobile && !isRenaming && (
+              <button
+                type="button"
+                aria-label="Folder options"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onContextMenu(e, folder.id);
+                }}
+                className="p-1 rounded hover:bg-sidebar-accent-foreground/10 text-muted-foreground shrink-0 z-10"
+              >
+                <MoreHorizontal size={15} />
+              </button>
             )}
           </SidebarMenuButton>
         </SidebarMenuItem>
@@ -801,6 +851,10 @@ export default function AppSidebar() {
   const [sidebarDropIndicator, setSidebarDropIndicator] = useState<SidebarDropIndicator | null>(null);
   const { theme, setTheme } = useTheme();
   const [isAlwaysOnTop, setIsAlwaysOnTop] = useState(false);
+  const [webServerStatus, setWebServerStatus] = useState<WebServerStatus | null>(null);
+  const { setOpen: setSidebarOpen } = useSidebar();
+  const isMobile = useIsMobile();
+  const webMode = isWebMode();
   const sidebarSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -810,6 +864,10 @@ export default function AppSidebar() {
     const loadSettings = async () => {
       const alwaysOnTop = await window.electron.store.get<boolean>("alwaysOnTop");
       setIsAlwaysOnTop(!!alwaysOnTop);
+      if (window.electron.webServer) {
+        const status = await window.electron.webServer.status();
+        setWebServerStatus(status);
+      }
     };
     loadSettings();
   }, []);
@@ -818,6 +876,25 @@ export default function AppSidebar() {
     const nextValue = !isAlwaysOnTop;
     setIsAlwaysOnTop(nextValue);
     await window.electron.setAlwaysOnTop(nextValue);
+  };
+
+  const toggleWebServer = async () => {
+    if (!window.electron.webServer) return;
+    const nextEnabled = !(webServerStatus?.running ?? false);
+    try {
+      const status = await window.electron.webServer.setEnabled(nextEnabled);
+      setWebServerStatus(status);
+      toast({
+        title: status.running ? `Web Server 已开启 (:${status.port})` : "Web Server 已关闭",
+        description: status.running ? (status.urls[1] || status.urls[0] || `http://localhost:${status.port}`) : undefined,
+      });
+    } catch (err) {
+      toast({
+        title: "Web Server 切换失败",
+        description: err instanceof Error ? err.message : String(err),
+        variant: "destructive",
+      });
+    }
   };
 
 
@@ -829,6 +906,17 @@ export default function AppSidebar() {
   const [error, setError] = useState<string | null>(null);
   const location = useLocation();
   const lastCheckTimeRef = useRef<number>(Date.now());
+  const prevPathRef = useRef<string>(location.pathname);
+
+  useEffect(() => {
+    const prev = prevPathRef.current;
+    prevPathRef.current = location.pathname;
+    // Only auto-close the mobile drawer on user-initiated navigation,
+    // not on the initial mount or the automatic "/" -> "/latest" redirect.
+    if (isMobile && prev !== location.pathname && !(prev === "/" && location.pathname === "/latest")) {
+      setSidebarOpen(false);
+    }
+  }, [location.pathname, isMobile, setSidebarOpen]);
 
   // Tabs effect removed
 
@@ -1449,9 +1537,23 @@ export default function AppSidebar() {
         <SidebarHeader className="p-0">
           <div data-tauri-drag-region className="flex items-center justify-between mt-2">
             <div className="flex items-center">
-              <div className="w-26 shrink-0" />
+              {webMode ? (
+                <span className="pl-3 text-sm font-semibold tracking-tight">LocalTube</span>
+              ) : (
+                <div className="w-26 shrink-0" />
+              )}
             </div>
-            <div className="flex items-center">
+            <div className="flex items-center gap-1">
+              {isMobile && (
+                <button
+                  type="button"
+                  aria-label="Close sidebar"
+                  onClick={() => setSidebarOpen(false)}
+                  className="p-1.5 rounded hover:bg-sidebar-accent text-muted-foreground"
+                >
+                  <X size={16} />
+                </button>
+              )}
               <Dialog
                 open={open}
                 onOpenChange={(isOpen) => {
@@ -1549,7 +1651,10 @@ export default function AppSidebar() {
                           )}
                         >
                           <div
-                            onClick={() => navigate({ to: '/bookmarks' })}
+                            onClick={() => {
+                              navigate({ to: '/bookmarks' });
+                              if (isMobile) setSidebarOpen(false);
+                            }}
                             className="flex items-center gap-2 w-full cursor-default"
                           >
                             <BookmarkIcon size={16} className="shrink-0" />
@@ -1566,7 +1671,10 @@ export default function AppSidebar() {
                           )}
                         >
                           <div
-                            onClick={() => navigate({ to: '/history' })}
+                            onClick={() => {
+                              navigate({ to: '/history' });
+                              if (isMobile) setSidebarOpen(false);
+                            }}
                             className="flex items-center gap-2 w-full cursor-default"
                           >
                             <History size={16} className="shrink-0" />
@@ -1583,7 +1691,10 @@ export default function AppSidebar() {
                           )}
                         >
                           <div
-                            onClick={() => navigate({ to: '/latest' })}
+                            onClick={() => {
+                              navigate({ to: '/latest' });
+                              if (isMobile) setSidebarOpen(false);
+                            }}
                             className="flex items-center gap-2 w-full cursor-default"
                           >
                             <Clock size={16} className="shrink-0" />
@@ -1604,7 +1715,25 @@ export default function AppSidebar() {
                   <SidebarGroupLabel
                     className="px-2 py-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground/70 flex items-center justify-between"
                   >
-                    Collections
+                    <span>Collections</span>
+                    <div className="flex items-center gap-1">
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            type="button"
+                            onClick={handleNewFolder}
+                            aria-label="New Folder"
+                            className="focus-visible:ring-0 focus-visible:outline-none"
+                          >
+                            <span className="btn-icon">
+                              <FolderPlus size={14} strokeWidth={1.5} />
+                            </span>
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          New Folder
+                        </TooltipContent>
+                      </Tooltip>
                     {(playlists.length > 0 || channels.length > 0) ? (
                       <Tooltip open={(refreshingPlaylists || refreshingChannels) ? false : undefined}>
                         <TooltipTrigger asChild>
@@ -1637,6 +1766,7 @@ export default function AppSidebar() {
                         </TooltipContent>
                       </Tooltip>
                     ) : null}
+                    </div>
                   </SidebarGroupLabel>
                   <SidebarGroupContent>
                     <DndContext
@@ -1785,11 +1915,29 @@ export default function AppSidebar() {
                   </SidebarMenuButton>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent side="top" align="start" sideOffset={4} className="">
-                  <DropdownMenuItem onClick={toggleAlwaysOnTop}>
-                    {isAlwaysOnTop ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
-                    <span>{isAlwaysOnTop ? "Unpin from Top" : "Pin to Top"}</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
+                  {!webMode && (
+                    <>
+                      <DropdownMenuItem onClick={toggleAlwaysOnTop}>
+                        {isAlwaysOnTop ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
+                        <span>{isAlwaysOnTop ? "Unpin from Top" : "Pin to Top"}</span>
+                      </DropdownMenuItem>
+                      {window.electron.webServer && (
+                        <DropdownMenuItem onClick={toggleWebServer} className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-2">
+                            <Globe className="h-4 w-4" />
+                            <span>Web Server (:{webServerStatus?.port ?? 8792})</span>
+                          </div>
+                          <span
+                            className={cn(
+                              "h-2 w-2 rounded-full shrink-0",
+                              webServerStatus?.running ? "bg-emerald-500" : "bg-muted-foreground/40"
+                            )}
+                          />
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuSeparator />
+                    </>
+                  )}
                   <DropdownMenuSub>
                     <DropdownMenuSubTrigger className="flex items-center">
                       <SunMoon className="h-4 w-4" />

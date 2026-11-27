@@ -2,6 +2,8 @@ import { cn } from "@/lib/utils";
 import { useLeftSidebar } from "./left-sidebar-context";
 import { Button } from "./ui/button";
 import { PanelLeft } from "lucide-react";
+import { isWebMode } from "@/lib/web-electron-polyfill";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 export default function Nav({
   children,
@@ -11,6 +13,8 @@ export default function Nav({
   className?: string;
 }) {
   const { state: leftState, toggleSidebar: toggleLeftSidebar } = useLeftSidebar();
+  const webMode = isWebMode();
+  const isMobile = useIsMobile();
 
   return (
     <nav
@@ -21,21 +25,26 @@ export default function Nav({
       )}
     >
       <div className="flex items-center">
-        <div
-          className={cn(
-            "transition-[width] duration-150 ease-in-out shrink-0 overflow-hidden",
-            leftState === "collapsed" ? "w-20" : "w-0"
-          )}
-        />
+        {!webMode && (
+          <div
+            className={cn(
+              "transition-[width] duration-150 ease-in-out shrink-0 overflow-hidden",
+              leftState === "collapsed" ? "w-20" : "w-0"
+            )}
+          />
+        )}
         <Button
           data-sidebar="trigger"
           variant="ghost"
-          size="icon"
-          className="h-7 w-7 [app-region:no-drag] [-webkit-app-region:no-drag] shrink-0"
+          size={isMobile ? "sm" : "icon"}
+          className={cn(
+            "[app-region:no-drag] [-webkit-app-region:no-drag] shrink-0",
+            isMobile ? "h-8 px-2 gap-1.5" : "h-7 w-7"
+          )}
           onClick={toggleLeftSidebar}
         >
           <PanelLeft size={18} strokeWidth={2} />
-          <span className="sr-only">Toggle Left Sidebar</span>
+          {isMobile ? <span className="text-xs font-medium">目录</span> : <span className="sr-only">Toggle Left Sidebar</span>}
         </Button>
       </div>
       <div className="flex flex-1 items-center justify-between min-w-0">

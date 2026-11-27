@@ -47,7 +47,15 @@ export interface SidebarData {
 
 export type SourceKind = "playlist" | "channel";
 
+export interface WebServerStatus {
+  running: boolean;
+  port: number;
+  host: string;
+  urls: string[];
+}
+
 export interface ElectronAPI {
+  isWebMode?: boolean;
   store: {
     get<T>(key: string): Promise<T | undefined>;
     getSync<T>(key: string): T | undefined;
@@ -83,6 +91,10 @@ export interface ElectronAPI {
   openFile(): Promise<string | null>;
   updater: {
     install(): Promise<void>;
+  };
+  webServer?: {
+    status(): Promise<WebServerStatus>;
+    setEnabled(enabled: boolean): Promise<WebServerStatus>;
   };
   onWindowFocus(cb: () => void): () => void;
   onMenuEvent(cb: (eventName: string, payload?: string) => void): () => void;

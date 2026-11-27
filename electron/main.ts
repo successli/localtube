@@ -4,10 +4,27 @@ import { registerIpcHandlers } from "./ipc";
 import { setupMenu } from "./menu";
 import { setupAutoUpdater } from "./updater";
 import { startStaticServer } from "./server";
-import { appGet, migrateAppStore, windowStore } from "./store";
-import { handleAvatarProtocol, registerAvatarScheme } from "./avatars";
-import { restoreSessionCookies } from "./cookies";
-import { migrateLibrary, reconcileSidebarOrder } from "./library";
+import { appGet, appSet, migrateAppStore, windowStore } from "./store";
+import { ensureAvatar, handleAvatarProtocol, registerAvatarScheme } from "./avatars";
+import {
+  acceptsCredentials,
+  getYoutubeCookie,
+  hasCookieHeader,
+  restoreSessionCookies,
+  setYoutubeCookie,
+  stripCredentialHeaders,
+  syncSessionCookies,
+} from "./cookies";
+import { getSidebarData, getSource, migrateLibrary, reconcileSidebarOrder } from "./library";
+import {
+  clearPlaybackPosition,
+  getDescription,
+  getPlaybackPosition,
+  putDescription,
+  putPlaybackPosition,
+} from "./cache";
+import { DEFAULT_WEB_HOST, DEFAULT_WEB_PORT, sharedWebServer, type WebServerBackend } from "./web-server";
+import type { FetchInit, FetchResult } from "./types";
 
 const isDev = !app.isPackaged && process.env.NODE_ENV !== "production";
 const DEV_URL = "http://localhost:1422";
@@ -171,17 +188,110 @@ if (!app.requestSingleInstanceLock()) {
     migrateLibrary();
     reconcileSidebarOrder();
 
+    const distDir = path.join(__dirname, "../../src-web/dist");
     if (!isDev) {
-      const distDir = path.join(__dirname, "../../src-web/dist");
       const port = await startStaticServer(distDir);
       prodURL = `http://localhost:${port}`;
+    }
+
+    const webBackend: WebServerBackend = {
+      mode: "electron",
+      avatarDir: path.join(app.getPath("userData"), "avatars"),
+      storeGet: (key) => appGet(key),
+      storeSet: (key, value) => appSet(key, value),
+      getSidebarData,
+      getSource,
+      reconcileSidebarOrder,
+      getDescription,
+      putDescription,
+      getPlaybackPosition,
+      putPlaybackPosition,
+      clearPlaybackPosition,
+      getYoutubeCookie,
+      setYoutubeCookie: async (value: string) => {
+        setYoutubeCookie(value);
+        await syncSessionCookies(value.trim());
+      },
+      ensureAvatar,
+      netFetch: async (url: string, init?: FetchInit): Promise<FetchResult> => {
+        const timeoutMs = init?.timeout ?? 30000;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        const requestHeaders = acceptsCredentials(url)
+          ? init?.headers
+          : stripCredentialHeaders(init?.headers);
+        try {
+          const response = await net.fetch(url, {
+            method: init?.method ?? "GET",
+            headers: requestHeaders,
+            body: init?.body,
+            signal: controller.signal,
+            redirect: "follow",
+            ...(hasCookieHeader(requestHeaders) ? { credentials: "omit" as const } : {}),
+          });
+          const body = await response.text();
+          const headers: Record<string, string> = {};
+          response.headers.forEach((value, key) => {
+            headers[key] = value;
+          });
+          return {
+            ok: response.ok,
+            status: response.status,
+            statusText: response.statusText,
+            headers,
+            body,
+          };
+        } finally {
+          clearTimeout(timer);
+        }
+      },
+      fetchImageAsDataUrl: async (url: string): Promise<string | null> => {
+        try {
+          const response = await net.fetch(url, { redirect: "follow" });
+          if (!response.ok) return null;
+          const contentType = response.headers.get("content-type") || "image/jpeg";
+          const buffer = await response.arrayBuffer();
+          return `data:${contentType};base64,${Buffer.from(buffer).toString("base64")}`;
+        } catch {
+          return null;
+        }
+      },
+    };
+
+    const webServerPort = Number(process.env.LOCALTUBE_PORT || appGet<number>("webServerPort") || DEFAULT_WEB_PORT);
+    const webServerController = {
+      status: () => sharedWebServer.getStatus(),
+      setEnabled: async (enabled: boolean) => {
+        appSet("webServerEnabled", enabled);
+        if (enabled) {
+          return sharedWebServer.start({
+            rootDir: distDir,
+            port: webServerPort,
+            host: DEFAULT_WEB_HOST,
+            backend: webBackend,
+          });
+        }
+        return sharedWebServer.stop();
+      },
+    };
+
+    if (appGet<boolean>("webServerEnabled") !== false) {
+      sharedWebServer
+        .start({
+          rootDir: distDir,
+          port: webServerPort,
+          host: DEFAULT_WEB_HOST,
+          backend: webBackend,
+        })
+        .then((s) => console.log(`[web-server] listening on http://${s.host}:${s.port}`))
+        .catch((err) => console.warn("[web-server] failed to start:", err));
     }
 
     // Not awaited: the iframe API only loads once a video is opened, and
     // blocking startup on a network call would stall launch when offline.
     void warmYouTubeSession();
 
-    registerIpcHandlers(() => mainWindow);
+    registerIpcHandlers(() => mainWindow, webServerController);
     setupMenu(() => mainWindow);
     createMainWindow();
     setupAutoUpdater(() => mainWindow);
@@ -189,6 +299,10 @@ if (!app.requestSingleInstanceLock()) {
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
     });
+  });
+
+  app.on("before-quit", () => {
+    void sharedWebServer.stop();
   });
 }
 

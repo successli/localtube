@@ -18,9 +18,17 @@ import {
   stripCredentialHeaders,
   syncSessionCookies,
 } from "./cookies";
-import type { ConfirmOptions, ContextMenuItem, FetchInit, FetchResult, SourceKind } from "./types";
+import type { ConfirmOptions, ContextMenuItem, FetchInit, FetchResult, SourceKind, WebServerStatus } from "./types";
 
-export function registerIpcHandlers(getWindow: () => BrowserWindow | null) {
+export interface WebServerController {
+  status: () => WebServerStatus;
+  setEnabled: (enabled: boolean) => Promise<WebServerStatus>;
+}
+
+export function registerIpcHandlers(
+  getWindow: () => BrowserWindow | null,
+  webServer?: WebServerController
+) {
   ipcMain.handle("store:get", (_e, key: string) => appGet(key));
   ipcMain.handle("store:set", (_e, key: string, value: unknown) => {
     appSet(key, value);
@@ -210,5 +218,23 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null) {
     });
     if (result.canceled || result.filePaths.length === 0) return null;
     return fs.readFileSync(result.filePaths[0], "utf-8");
+  });
+
+  ipcMain.handle("webServer:status", () => {
+    return (
+      webServer?.status() ?? {
+        running: false,
+        port: 8792,
+        host: "0.0.0.0",
+        urls: [],
+      }
+    );
+  });
+
+  ipcMain.handle("webServer:setEnabled", async (_e, enabled: boolean) => {
+    if (!webServer) {
+      return { running: false, port: 8792, host: "0.0.0.0", urls: [] };
+    }
+    return webServer.setEnabled(Boolean(enabled));
   });
 }
